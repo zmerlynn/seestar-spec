@@ -287,11 +287,23 @@ bad tag, replay, size or NUL violation) makes the device close the connection be
 It does not send a 570 to 573 reply; those codes remain the Wi-Fi field statuses of R23. READ (64-bit
 imager; every 32-bit branch was not independently reconstructed).
 
-R36. **Consequence for clients.** A client that completes verification on port 4700 but does not
-unwrap the key envelope cannot send any request beyond R34's list on a gated connection. Whether the device
-will leave such a connection in plaintext when `msg_fmt` is not negotiated is not established: the gate in
-R33 does not consult the negotiated mode. INFERRED that it will not. A third party needs the private key
-of R14 to use `rpc1`; whether it can obtain it remains unresolved. unresolved.
+R36. **Consequence for clients.** The gate of R33 reads stored device state only. The `msg_fmt` member the
+device advertises is derived from the `can_encrypt` configuration value, is not a negotiation, and
+does not lower the gate; a client's choice of mode, flag or parameter cannot lower it either. Both
+shipped 10.03 packages set `can_encrypt` to 1 (and the 64-bit package sets `secure_communication` to
+1), and no inspected method changes them. A client that completes verification on port 4700 without
+unwrapping the key envelope can therefore send nothing beyond R34's list on that connection; the next
+request of any other kind closes it. READ (static, imager both builds). Using `rpc1` requires the
+private key of R14; whether a third party can obtain it is not answered here. unresolved.
+
+R36a. **Other listeners.** Port 4701 accepts single plaintext requests for the full local imager method
+table after verification (including `get_device_state`, `iscope_start_view`, `get_setting` and
+`set_setting`). It has no relay of unknown methods to the guider (`scope_goto` gets 103), does not
+iterate arrays, and is not part of the ordinary `PiStatus` broadcast. Port 4702 exists only in the
+auxiliary imager process and has the local table without the relay. The guider's port 4400 serves the
+guider table in plaintext, including `scope_goto`; port 4040 serves only `set_settings` and
+`disconnect`. All of this already holds in 9.75, and 10.03 does not extend R33 to these ports. READ.
+Reachability on a deployed device was not observed.
 
 R37. **Related changes.** In 10.03 a `set_setting` request that contains `can_encrypt` is rejected
 with 210 whatever its value (9.75 accepted `true`). READ (64-bit imager, reviewer-confirmed).
@@ -369,7 +381,7 @@ the 64-bit imager, "D32" the 32-bit imager, "G64" and "G32" the guiders. Firmwar
   `get_device_state`'s `ap.passwd` member is unverified at the address level; given the other three
   match and all four share the same cipher-context machinery, it is INFERRED rather than READ.
 - Firmware 9.75 client-authentication-envelope scope: obtaining the matching private key and independently unwrapping the envelope are outside this specification. READ (scope exclusion). Whether a third-party client can obtain that key remains unresolved; this chapter supplies no acquisition or unwrapping procedure.
-- Firmware 10.03: whether a client that does not negotiate `rpc1` can keep a plaintext session on port 4700; whether ports 4701 and 4702 offer enough of the method set for a plaintext client; and the guider and 32-bit failure branches of R35. unresolved.
+- Firmware 10.03: the guider and 32-bit failure branches of R35, and whether a deployed device exposes ports 4701 and 4702 as compiled. unresolved.
 - The imager contains an error text suggesting that an old client use a new verify method; no code
   that returns it was found. unresolved.
 - Firmware 9.31 and 9.75, 32-bit imager: the common forwarding check runs in process type 1 for view modes 1–5, or view mode 0 when wide-camera viewing is permitted. Occupancy type 1 checks local and slave mount occupancy and returns error 203 on conflict; type 2 checks local and slave `AviRecord` activity and returns error 524 on conflict. Slave queries use a 10000 ms timeout; a remote conflict requires query success and the literal substring `"result":true`. A failed query alone is not a conflict. Otherwise forwarding occurs only when requested and the master-camera selection flag is clear. Firmware 9.75 D64 additionally supports occupancy type 3, combining the two checks, and includes `MotionMonitor` in the recording check. These additions are absent from the inspected D32 routine and 9.31 D64 routine. READ. Firmware 9.75, both builds: for integer bytes-per-second rate R, image-limiter capacity is `min(65536, max(4096, floor(R/20)))` bytes. Enabled acquire refills tokens from elapsed steady-clock time and R, caps tokens at capacity and grants at most `min(requested,capacity)` when enough tokens are available. The stop flag returns zero; otherwise a disabled limiter returns the request unchanged. A nonzero enabled refund adds tokens up to capacity; D32 then wakes one waiter, while D64 only unlocks. READ. Exact behavior under clock changes and scheduling interleavings remains unresolved. The `get_setting`/`set_setting` keys checked, the peer-to-peer rate logic and the
