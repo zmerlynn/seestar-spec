@@ -310,6 +310,55 @@ with 210 whatever its value (9.75 accepted `true`). READ (64-bit imager, reviewe
 The app also accepts an incoming JSON array of objects and treats a message carrying `jsonrpc` or `id` as a reply; this is
 client behaviour and says nothing about device batch support. READ (app 3.5.0).
 
+### `rpc1` session mechanics
+
+R38. **Session identifier.** The 16-byte session identifier at record offset 0 (R29) is the same
+16 bytes as the HKDF salt (R16): both are the first 16 bytes of the single 48-byte material a
+successful `verify_client` generates. There is no separate identifier value. READ (both imager
+builds, app 3.5.0).
+
+R39. **Direction coverage.** Arming protection on a connection (R33) does not make every
+subsequent device-to-client line protected. The device decides per reply: a reply to a request
+admitted in plaintext (R34, including the `verify_client` reply itself) is sent in plaintext;
+every other reply, and every device-initiated event once the connection is armed, is sent as an
+`rpc1:` record. A client MUST accept plaintext replies interleaved with protected records on the
+same armed connection. READ.
+
+R40. **Batch frames.** A protected record's decrypted plaintext may be a JSON array, handled by
+the device's existing batch dispatcher exactly as an unprotected array is (one array in, one
+array out, sent as one protected record). The six-method allowlist of R34 does not apply inside
+such an array; it is a restriction on unprotected input only. READ.
+
+R41. **Sequence numbers.** Each session's four counters (field send/receive, message send/receive)
+start at zero. The lowest value a receiver accepts is 1; a receiver otherwise only requires each
+accepted sequence to be strictly greater than the last one accepted for that counter, not
+consecutive, so a client MAY skip values. The app sends sequence 1 first. READ.
+
+R42. **Authentication is one-directional.** The handshake authenticates the client to the device
+(R9 to R16); it does not authenticate the device to the client. The app validates the envelope's
+`version`, `wrap`, `kdf` and `cipher` members against fixed constants and requires the OAEP
+decryption (labelled with its own signed challenge, R15) to succeed and yield exactly 48 bytes,
+but none of that is a device identity proof: RSA-OAEP encryption under the embedded public key
+does not establish who produced the ciphertext. READ for the checks; INFERRED for the conclusion.
+
+R43. **Session lifetime and reconnection.** A session belongs to the TCP connection that completed
+`verify_client`; accept allocates a fresh, unverified connection with no session, and close
+invalidates it. Record encryption and authentication take no input besides the session's own
+material, context and direction: no peer address, port or connection identifier. A client
+reconnecting after a dropped connection MUST repeat `get_verify_str` and `verify_client`; an old
+envelope or session cannot be reattached to the new connection. READ for lifecycle; INFERRED for
+the reconnection requirement.
+
+R44. **Concurrency.** The device does not hold one global session, nor an evidenced fixed cap on
+verified sessions: new-connection admission counts distinct external peer IP addresses (limit 2,
+or 8 in guest mode), not sessions, and rejects a new connection over that count with an `Alert`
+(code 429) before closing it. Two connections from the same peer IP are not both counted against
+that limit and can each hold an independent session; a fresh verification always generates fresh
+random material and invalidates that same connection's previous session. A master/guest role
+(R3's ports, [verification and roles](session-handshake/verification-and-roles.md)) governs which
+methods a connection may use; it is unrelated to session ownership. unresolved: a measured total
+session capacity. READ.
+
 ## Guider
 
 R25. On the 64-bit guider the switch, the predicate and the challenge and session lifecycle
