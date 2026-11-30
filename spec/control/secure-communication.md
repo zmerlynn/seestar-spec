@@ -26,7 +26,7 @@ specification.
 
 ## What is and is not protected
 
-R1. Firmware 9.75 does not encrypt the JSON-RPC stream. Framing, request and reply envelopes,
+R1. Firmware 9.75 does not encrypt the JSON-RPC stream (firmware 10.03 adds a whole-message record layer on port 4700; see [Whole-message encryption](#whole-message-encryption-rpc1-firmware-1003)). Framing, request and reply envelopes,
 events and every method other than the four Wi-Fi methods in [Encrypted Wi-Fi strings](#encrypted-wi-fi-strings) stay plaintext, exactly as
 in [the session chapter](session-handshake.md). There is no secure record layer and no
 whole-stream decrypt failure state. READ.
@@ -235,6 +235,69 @@ reply: by `pi_get_ap` (570 for a missing or inactive session), by `pi_station_se
 105 remains the separate wrong-type branch of `pi_set_ap`. A text-validation failure of the supplied
 SSID or key (`pi_set_ap`) gives 102, READ in one inspection and not re-confirmed.
 
+## Whole-message encryption (`rpc1`, firmware 10.03)
+
+Firmware 10.03 (iOS app 3.5.0) adds a second protected form: a whole JSON message carried as one
+`rpc1:` record. Basis: static analysis of the 10.03 imager (64-bit and 32-bit) and guider, and of
+iOS app 3.5.0, compared with firmware 9.75 and app 3.4.1; independently reviewed. No device
+running 10.03 was used, so nothing here is OBSERVED. The 9.75 field encryption above is unchanged
+in format. No key, session value or secret is part of this specification.
+
+R29. **Record format.** A protected message is the ASCII prefix `rpc1:` followed by the base64 of
+the same binary envelope as R17 (session identifier, big-endian sequence, nonce prefix, sequence
+again, AES-128-GCM ciphertext, 16-byte tag), terminated by the ordinary line delimiter. The
+plaintext is the complete JSON message, with its own trailing CR/LF removed first. READ (10.03
+imager both builds, app 3.5.0).
+
+R30. **Keys and authenticated data.** The record uses the key envelope of R13 to R16, with the cipher
+context `json` in place of `wifi`: the HKDF info strings are `seestar-rpc-v1/json/c2s` and
+`seestar-rpc-v1/json/s2c`, so the keys differ from the Wi-Fi field keys. The associated data is built as in R18 (the same 16-byte
+prefix, direction byte, 36 header bytes), followed by four context strings: `json` and three empty
+strings. The nonce and the replay rule of R21 are the same. Field records and message records keep
+separate sequence counters and separate receive watermarks on the device. READ.
+
+R31. **Limits.** Plaintext is at most 2,097,152 bytes. A received record must decode to between 52 and
+2,097,204 bytes, be canonical base64, and its decrypted text must not contain a NUL. The 32-bit
+imager also enforces the plaintext limit on output; the 64-bit imager's output path has no explicit
+test of it. READ.
+
+R32. **Negotiation.** The app takes the mode from `result.key_envelope.msg_fmt` of the successful
+`verify_client` reply (not from `result.msg_fmt`). Values: `none` (plain JSON), `enc1` (the R17 Wi-Fi
+fields only), `rpc1` (whole messages). When the member is absent the app starts without encryption
+and lets the legacy `can_encrypt` capability from `get_device_state` choose Wi-Fi field encryption.
+Any other value makes the app refuse ordinary requests with a client-local error. The app sends
+`get_verify_str`, `verify_client` and `test_connection` unprotected. READ (app 3.5.0). The guider
+adds `msg_fmt:"rpc1"` to the successful envelope unless its `can_encrypt` configuration value is
+`0`; the imager contains the member name but its reply construction was not traced. READ / unresolved.
+
+R33. **Device gate.** The device requires protection only when all of the following hold: the
+connection's server port is 4700; the connection is verified; message encryption is enabled; and
+the device is not in factory mode. The 64-bit imager additionally requires the `secure_communication`
+switch (R4) to be enabled; the 32-bit imager has no such test. Ports 4701 and 4702, and the guider
+ports 4400 and 4040, do not match this gate. READ (imager, both builds). The guider has the same
+machinery with the port test selecting 4700, so it does not protect its own listeners. READ.
+
+R34. **Plaintext still accepted on a gated connection.** Only objects whose `method` is one of
+`get_verify_str`, `verify_client`, `pi_set_ap`, `pi_get_ap`, `pi_station_set` and `test_connection`
+are accepted unprotected, alone or in a non-empty batch of such objects. A missing, non-string or
+duplicated `method` is rejected. READ.
+
+R35. **Failure.** A gated record that fails the decoder (any other plaintext request, bad base64,
+bad tag, replay, size or NUL violation) makes the device close the connection before dispatch.
+It does not send a 570 to 573 reply; those codes remain the Wi-Fi field statuses of R23. READ (64-bit
+imager; every 32-bit branch was not independently reconstructed).
+
+R36. **Consequence for clients.** A client that completes verification on port 4700 but does not
+unwrap the key envelope cannot send any request beyond R34's list on a gated connection. Whether the device
+will leave such a connection in plaintext when `msg_fmt` is not negotiated is not established: the gate in
+R33 does not consult the negotiated mode. INFERRED that it will not. A third party needs the private key
+of R14 to use `rpc1`; whether it can obtain it remains unresolved. unresolved.
+
+R37. **Related changes.** In 10.03 a `set_setting` request that contains `can_encrypt` is rejected
+with 210 whatever its value (9.75 accepted `true`). READ (64-bit imager, reviewer-confirmed).
+The app also accepts an incoming JSON array of objects and treats a message carrying `jsonrpc` or `id` as a reply; this is
+client behaviour and says nothing about device batch support. READ (app 3.5.0).
+
 ## Guider
 
 R25. On the 64-bit guider the switch, the predicate and the challenge and session lifecycle
@@ -306,6 +369,7 @@ the 64-bit imager, "D32" the 32-bit imager, "G64" and "G32" the guiders. Firmwar
   `get_device_state`'s `ap.passwd` member is unverified at the address level; given the other three
   match and all four share the same cipher-context machinery, it is INFERRED rather than READ.
 - Firmware 9.75 client-authentication-envelope scope: obtaining the matching private key and independently unwrapping the envelope are outside this specification. READ (scope exclusion). Whether a third-party client can obtain that key remains unresolved; this chapter supplies no acquisition or unwrapping procedure.
+- Firmware 10.03: whether a client that does not negotiate `rpc1` can keep a plaintext session on port 4700; whether ports 4701 and 4702 offer enough of the method set for a plaintext client; and the guider and 32-bit failure branches of R35. unresolved.
 - The imager contains an error text suggesting that an old client use a new verify method; no code
   that returns it was found. unresolved.
 - Firmware 9.31 and 9.75, 32-bit imager: the common forwarding check runs in process type 1 for view modes 1–5, or view mode 0 when wide-camera viewing is permitted. Occupancy type 1 checks local and slave mount occupancy and returns error 203 on conflict; type 2 checks local and slave `AviRecord` activity and returns error 524 on conflict. Slave queries use a 10000 ms timeout; a remote conflict requires query success and the literal substring `"result":true`. A failed query alone is not a conflict. Otherwise forwarding occurs only when requested and the master-camera selection flag is clear. Firmware 9.75 D64 additionally supports occupancy type 3, combining the two checks, and includes `MotionMonitor` in the recording check. These additions are absent from the inspected D32 routine and 9.31 D64 routine. READ. Firmware 9.75, both builds: for integer bytes-per-second rate R, image-limiter capacity is `min(65536, max(4096, floor(R/20)))` bytes. Enabled acquire refills tokens from elapsed steady-clock time and R, caps tokens at capacity and grants at most `min(requested,capacity)` when enough tokens are available. The stop flag returns zero; otherwise a disabled limiter returns the request unchanged. A nonzero enabled refund adds tokens up to capacity; D32 then wakes one waiter, while D64 only unlocks. READ. Exact behavior under clock changes and scheduling interleavings remains unresolved. The `get_setting`/`set_setting` keys checked, the peer-to-peer rate logic and the
