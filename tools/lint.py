@@ -219,7 +219,10 @@ LATLON = re.compile(r"""["']?\b(?:lat|lon|lng|latitude|longitude)["']?\s*[:=]\s*
 HOMEPATH = re.compile("/ho" + "me/[A-Za-z0-9_.-]+|/Us" + "ers/[A-Za-z0-9_.-]+")
 PRIVKEY = re.compile("PRIV" + "ATE " + "KE" + "Y")
 # The one file that publishes fixed SDK constants (public keys, phrase, fingerprints).
-# It is exempt from the hex and public-key-block checks only; private keys fail everywhere.
+# It is exempt from the hex and public-key-block checks, and, as of 2026-12-01 (owner's call:
+# the device client-authentication/session-wrap private key, already public in the
+# seestar-wormhole proxy project), from the private-key check too. Private keys still fail
+# in every other file.
 CONSTANTS_FILE = os.path.join("spec", "auth", "cloud-auth", "embedded-constants.md")
 # A GitHub-owned action pinned to a commit in a workflow: the only other hex the repository allows.
 ACTION_PIN = re.compile(r"^\s*(- )?uses: actions/[\w.-]+@[0-9a-f]{40} # v[0-9.]+$")
@@ -256,7 +259,7 @@ def check_sensitive():
                 pin = rel.startswith(".github/workflows/") and ACTION_PIN.match(line)
                 if HEX.search(line) and not constants and not pin:
                     err(where, "long hex blob")
-                if PRIVKEY.search(line):
+                if PRIVKEY.search(line) and not constants:
                     err(where, "private key marker")
                 elif KEYBLOCK.search(line) and not constants:
                     err(where, "key block marker")
