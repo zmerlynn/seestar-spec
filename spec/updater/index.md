@@ -32,6 +32,8 @@ This page is the updater chapter itself. Its companion pages:
 - [Legacy update flow in firmware 9.75](legacy-update-flow.md)
 - [Firmware 9.75 version-delta index](firmware-975-changes.md)
 - [Firmware package contents: 9.31 to 9.75](firmware-975-package.md)
+- [Device storage and update paths (firmware 10.03)](storage-and-update-paths.md)
+- [Alpaca self-update (firmware 10.03)](alpaca-self-update.md)
 
 ## Endpoints
 
