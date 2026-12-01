@@ -113,6 +113,51 @@ device's `secure_communication` switch ([R33a](#enforcement)) was off, or whethe
 methods are specifically exempt from the gate; either would explain the result, and this sample
 cannot distinguish them.
 
+R32a. OBSERVED (2026-12-01), firmware 10.03, S50 Pro, Kalay tunnel (loopback), through the
+seestar-wormhole 0.8.1 proxy: six further requests answered code 0 on connections that never
+sent `get_verify_str`/`verify_client` — `pi_get_time`, `iscope_get_app_state`,
+[`get_device_state`](../../../docs/control/methods/get_device_state.md) (keyless and
+`{"keys":["storage"]}`), `set_view_plan`, `stop_func` (function `ViewPlan`), and the guider
+method `scope_park` `{"equ_mode": <bool>}` relayed through 4700. The last three are MUTATOR-grade
+(they change a running plan, stop a function, or park and switch mount mode), not getters, so
+R30's "including getters and `test_connection`" phrasing does not describe the actual boundary of
+the exemption. In the same session and on the same unverified connection, `popen`
+`{"cmd":"id"}` got no reply within 8 s and the connection was left open — matching R30's silent
+consumption exactly — until a `verify_client` handshake completed (key envelope returned, rpc1
+session established), after which the identical `popen` request answered code 0 (running as uid
+1000, `pi`; see [popen](../../../docs/control/methods/popen.md)). Because both getters and
+mutators were served unverified in the same window while `popen` specifically was not, this
+sample favours a per-method exemption over R32's "switch was off" alternative: if
+`secure_communication` were simply off, `popen` should have been served like every other method
+tried. OBSERVED; whether the exemption is a flag in a dispatch table, a fixed list checked in the
+server loop, or a per-handler check was not examined and remains unresolved — resolving it needs a
+disassembly pass over the dispatcher, not a wire observation. The exemption is also distinct from
+the guest table of [R36](#guest-and-master): `set_view_plan`, `stop_func` and `scope_park` are not
+among its five methods, so whatever serves them unverified here is not guest-role handling.
+
+**Methods tried unverified on port 4700, by observation.** All on the S50 Pro unless noted;
+"tunnel" is the Kalay remote tunnel (device-side loopback, R31); "LAN" is a same-network
+connection. A method not in this table was not tried unverified; by default it is expected to
+fall under R30's silent consumption, but that default is READ from static analysis only, not
+OBSERVED per method.
+
+| Method | Grade | Tunnel, unverified | LAN, unverified | Firmware | Label |
+|---|---|---|---|---|---|
+| `pi_get_time` | getter | code 0 (2026-10-12) | code 0 (2026-10-17) | 9.75 | OBSERVED |
+| `get_device_state` (keyless) | getter | — | code 0 (2026-10-17) | 9.75 | OBSERVED |
+| `get_device_state {"keys":["client"]}` | getter | — | code 0 (2026-10-17) | 9.75 | OBSERVED |
+| `pi_set_time` | setter | code 0 (2026-10-12) | not tried | 9.75 | OBSERVED |
+| `pi_get_time` | getter | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
+| `get_device_state` (keyless) | getter | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
+| `get_device_state {"keys":["storage"]}` | getter | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
+| `iscope_get_app_state` | getter | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
+| `set_view_plan` | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
+| `stop_func` (`ViewPlan`) | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
+| `scope_park {"equ_mode":...}` (guider, via 4700 relay) | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
+| `popen` | MUTATOR / dangerous | no reply, 8 s, connection left open (2026-12-01); answered only after `verify_client` + rpc1 | not tried | 10.03 | OBSERVED |
+| `get_verify_str`, `verify_client`, `pi_set_ap`, `pi_get_ap`, `pi_station_set`, `test_connection` | mixed | accepted unprotected whenever R33's gate is live (R34) | same | 9.75/10.03 | READ |
+| any other untried method | mixed | expected silent consumption (R30) absent a specific exemption | same | 9.31/9.75/10.03 | READ / INFERRED |
+
 R33. Ports subject to verification: 4700, 4701, 4702, 4400 and 4040. READ (port predicate).
 The guider process listens on 4040 with a small control server for its serial-to-network bridge
 (setting the serial line parameters and disconnecting); the raw bridge itself listens on 4030.

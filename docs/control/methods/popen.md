@@ -12,11 +12,11 @@ Run a shell command on the device and return its standard output.
 | Grade | MUTATOR / probable (64-bit build; 32-bit build probable) |
 | Side-effect tier | C |
 | Confidence | READ |
-| Basis | static analysis of firmware 9.31, handler @0xe4fc0, run_popen @0x6d7500 (64-bit build) |
+| Basis | static analysis of firmware 9.31, handler @0xe4fc0, run_popen @0x6d7500 (64-bit build); wire observation 2026-12-01 (firmware 10.03, 64-bit imager, Kalay tunnel) |
 
-Runs the caller-supplied command string through the host's popen in read mode, reads output until end of file, closes it, and returns the accumulated text as the result. The call is synchronous with no timeout or output cap, so a command that never closes stdout blocks the reply. Output is appended chunk-wise by C string length, so an embedded NUL byte truncates its chunk. Exit status and stderr are not reported and a nonzero exit is not an error. Any command can be run; effects are command-dependent. The command was not executed in the analysis.
+Runs the caller-supplied command string through the host's popen in read mode, reads output until end of file, closes it, and returns the accumulated text as the result. The call is synchronous with no timeout or output cap, so a command that never closes stdout blocks the reply. Output is appended chunk-wise by C string length, so an embedded NUL byte truncates its chunk. Exit status and stderr are not reported and a nonzero exit is not an error. Any command can be run; effects are command-dependent. The command was not executed in the analysis. The result string is not JSON-escaped before being placed in the reply — raw newlines, tabs or double quotes in the command's stdout make the reply line invalid JSON. OBSERVED (2026-12-01, firmware 10.03, 64-bit imager, over the Kalay tunnel). On an unverified connection the request got no reply within 8 s and the connection was left open, matching the silent consumption of [verification-and-roles.md R30](../../../spec/control/session-handshake/verification-and-roles.md#enforcement); after completing `verify_client` (key envelope, rpc1 session) on the same connection, the same request answered code 0. OBSERVED (2026-12-01, firmware 10.03, Kalay tunnel, via the seestar-wormhole 0.8.1 proxy). Unlike several ordinary getters and mutators observed the same day, `popen` was not among the methods served unverified; see [R32a](../../../spec/control/session-handshake/verification-and-roles.md#enforcement). OBSERVED.
 
-Side effects: Executes an arbitrary command on the device host; effects are whatever the command does. Also writes log output.
+Side effects: Executes an arbitrary command on the device host; effects are whatever the command does. Also writes log output. OBSERVED (2026-12-01) — the command ran as uid 1000 (`pi`), not root.
 
 ## Request params
 
@@ -71,4 +71,5 @@ Reply, missing-cmd:
 ## See also
 
 - [Maintenance, activation and diagnostic methods: Diagnostic and dangerous methods](../../../spec/control/maintenance.md#diagnostic-and-dangerous-methods)
+- [Control session: verification, guest and master: Enforcement](../../../spec/control/session-handshake/verification-and-roles.md#enforcement)
 - [`get_control_value`](../methods/get_control_value.md)
