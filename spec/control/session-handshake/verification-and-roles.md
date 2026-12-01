@@ -129,11 +129,17 @@ session established), after which the identical `popen` request answered code 0 
 mutators were served unverified in the same window while `popen` specifically was not, this
 sample favours a per-method exemption over R32's "switch was off" alternative: if
 `secure_communication` were simply off, `popen` should have been served like every other method
-tried. OBSERVED; whether the exemption is a flag in a dispatch table, a fixed list checked in the
-server loop, or a per-handler check was not examined and remains unresolved — resolving it needs a
-disassembly pass over the dispatcher, not a wire observation. The exemption is also distinct from
-the guest table of [R36](#guest-and-master): `set_view_plan`, `stop_func` and `scope_park` are not
-among its five methods, so whatever serves them unverified here is not guest-role handling.
+tried. OBSERVED. A disassembly pass over the D64 and D32 10.03 imager dispatch tables and the
+`popen` handler/runner found no popen-specific gate: no per-entry permission field in the main
+dispatch table, no separate verification or role check around the table dispatch or inside the
+handler, and `pi_get_time` itself (served unverified in this same sample) calls the same command
+runner `popen` uses. READ. A dispatch-table flag, a fixed exemption list and a per-handler check are
+therefore all ruled out as the explanation in these two builds; what does produce the wire-observed
+difference remains unresolved — it is not explained by anything in the inspected compiled path, so
+an explanation outside it (connection/session state, an intermediary, or timing) would need to
+account for it. The exemption is also distinct from the guest table of [R36](#guest-and-master):
+`set_view_plan`, `stop_func` and `scope_park` are not among its five methods, so whatever serves
+them unverified here is not guest-role handling.
 
 **Methods tried unverified on port 4700, by observation.** All on the S50 Pro unless noted;
 "tunnel" is the Kalay remote tunnel (device-side loopback, R31); "LAN" is a same-network
