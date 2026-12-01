@@ -18,7 +18,7 @@ R24a. Defaults when no setting is saved. READ.
 | Authentication | Off: the web pages and the Alpaca REST API need no login |
 | HTTPS | Off. When enabled, HTTPS listens on the next port (32324 by default) on all IPv4 interfaces even if remote access is disabled, and HTTP stays on as well |
 
-Saved settings can change these. Whether a particular telescope has the service running, and with which settings, is unresolved.
+Saved settings can change these. On the S50 Pro running 10.03 (OBSERVED 2026-12-01) the service was not running, nothing listened on 32323 or 32324, and the saved server settings file was empty, so these defaults would apply when it is enabled.
 
 R24b. When HTTPS is enabled and its certificate file is missing, the server generates a self-signed RSA-2048 certificate for the local names. It stores it with its private key as `~pi/ascom/UnsafeAutoSSL.pfx`, protected by a password that is fixed in the application. READ. The fixed password protects nothing on its own; the file's permissions are the only protection for the key (INFERRED). The key is generated on each device, so the password does not imply a shared key (INFERRED). This certificate serves incoming HTTPS only; it plays no part in checking updates (READ).
 
@@ -68,7 +68,7 @@ R26c. Install. The server runs `/etc/zwo/Alpaca/AlpacaUpdate.sh` on the download
 
 After reported success the server waits five seconds and exits with status 100, so the watchdog restarts it (R24). READ.
 
-R26d. On one S50 Pro running 10.03, `pi` could run `sudo` without a password ([storage and update paths R19b](storage-and-update-paths.md#update-channels)). OBSERVED 2026-12-01. Where that holds, the absence of `sudo` in the RV1126BP install is not a boundary: code the archive plants as `pi` can then run as root. An example is a script under `~pi/ASIAIR` that the boot scripts later launch with `sudo`. INFERRED.
+R26d. On one S50 Pro running 10.03, `pi` could run `sudo` without a password ([storage and update paths R19b](storage-and-update-paths.md#update-channels)). OBSERVED 2026-12-01. Where that holds, the absence of `sudo` in the RV1126BP install is not a boundary: code the archive plants as `pi` can then run as root. An example is a script under `~pi/ASIAIR` that the boot scripts later launch with `sudo`. INFERRED. On that unit, `~pi/ASIAIR/bin` and its programs are owned by `pi` and group-writable. `/etc/zwo/Alpaca` is owned by `pi`, and so are the self-contained .NET runtime files in it. So `pi` can replace the server's runtime without any update. OBSERVED 2026-12-01.
 
 ## Trust summary
 
@@ -84,7 +84,6 @@ A client or stand-in device that implements this channel MUST NOT rely on the me
 
 ## Open questions
 
-- Whether a given telescope runs the Alpaca service, and with what saved access, authentication and HTTPS settings. unresolved.
+- Whether other telescopes run the Alpaca service, and with what saved access, authentication and HTTPS settings. unresolved; on the S50 Pro observed it was off with no saved settings (R24a).
 - What the vendor service returns for each category, and whether it ever serves a non-HTTPS or off-domain `fileUrl`. unresolved (server-side).
-- Ownership and permissions of `/etc/zwo/Alpaca`, `~pi/ASIAIR` and a generated certificate file on a device. unresolved.
-- Which .NET runtime a 64-bit device actually loads (the package declares 8.0.29 but does not ship it). unresolved.
+- The permissions of a generated certificate file. unresolved (HTTPS has never been enabled on the observed unit).
