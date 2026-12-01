@@ -156,15 +156,21 @@ others are ignored. READ.
 
 The Plus-form values are issued by the vendor's activation web service. The app requests them
 with the device's serial (and CPU id, model and location when known) and forwards the returned
-values over BLE (R15a). READ (app). On the device, `sn` or `cpuId` must match the hardware identity
-(222 otherwise); `sign` is Base64 and its RSA public-key recovery must equal `auth_code`;
-`digest` is Base64 of an HMAC-SHA256 that the device recomputes and compares. Shell failures give
-214, mismatches 222. READ. The digest covers the concatenation of the licence `sn`, `cpuId` (when
-non-empty) and `auth_code`, keyed with a fixed HMAC key embedded in the firmware; the device computes
-it with an embedded `openssl dgst -sha256 -hmac` shell step. READ (builds 9.16 and 9.75). The app
-never sends the legacy form; that pair is checked against a value derived from the CPU id and is
-INFERRED to come from a vendor or factory tool. Its format is unresolved. All of these are per-
-device secrets; this specification gives no values, and clients MUST NOT log them.
+values over BLE (R15a). READ (app). On the device, each identity field the request supplied is
+checked independently: `sn` in its first 8 bytes only, `cpuId` in full; a mismatch in either gives
+222 even when the other matches. `sign` is Base64 and its RSA public-key recovery must equal
+`auth_code`; `digest` is Base64 of an HMAC-SHA256 that the device recomputes and compares, keyed
+with a fixed HMAC key embedded in the firmware, over the concatenation of the licence `sn`, `cpuId`
+(when non-empty) and `auth_code`. The device computes it with an embedded `openssl dgst -sha256
+-hmac` shell step; that concatenation is interpolated unescaped into the shell command, and the
+command buffer has an unchecked 511-byte limit, so the formula is not guaranteed exact for unusual
+or very long field values. READ (builds 9.31 and 9.75: both the 32-bit and 64-bit 9.31 imager
+directly show this construction; 9.75 is byte-identical). A shell step that fails to run, or whose
+captured output contains the substring `error`, gives 214; a plain nonzero child exit status alone
+does not. A digest or signature mismatch gives 222. READ. The app never sends the legacy form;
+that pair is checked against a value derived from the CPU id and is INFERRED to come from a
+vendor or factory tool. Its format is unresolved. All of these are per-device secrets; this
+specification gives no values, and clients MUST NOT log them.
 
 R15a. App side of the Plus form. The app takes `sn`, `cpuid`, `model` and `submodel` from the
 result of the BLE `ble_connect` reply. It asks `pi_is_verified` over BLE, and when that returns
