@@ -20,8 +20,8 @@ for the 64-bit imager build of firmware 9.75 unless a section says otherwise; [G
 [32-bit builds and guider parity](#32-bit-builds-and-guider-parity) give the guider and the 32-bit builds.
 
 Basis: static analysis of firmware 9.75 (imager and guider, 64-bit and 32-bit builds), compared
-with firmware 9.31. No device running 9.75 was used to confirm any wire behaviour in this
-chapter; nothing here is OBSERVED. No private key, secret or per-session value is part of this
+with firmware 9.31. Claims are static unless marked OBSERVED; the few OBSERVED statements say
+which device, firmware and date they come from. No private key, secret or per-session value is part of this
 specification.
 
 ## What is and is not protected
@@ -239,8 +239,10 @@ SSID or key (`pi_set_ap`) gives 102, READ in one inspection and not re-confirmed
 
 Firmware 10.03 (iOS app 3.5.0) adds a second protected form: a whole JSON message carried as one
 `rpc1:` record. Basis: static analysis of the 10.03 imager (64-bit and 32-bit) and guider, and of
-iOS app 3.5.0, compared with firmware 9.75 and app 3.4.1; independently reviewed. No device
-running 10.03 was used, so nothing here is OBSERVED. The 9.75 field encryption above is unchanged
+iOS app 3.5.0, compared with firmware 9.75 and app 3.4.1; independently reviewed. The static
+findings were then partly confirmed on one S50 Pro running 10.03 (64-bit build) on 2026-12-01, with a
+client that spoke `rpc1` itself over an external (non-loopback) connection to port 4700; those
+results are marked OBSERVED below. The 9.75 field encryption above is unchanged
 in format. No key, session value or secret is part of this specification.
 
 R29. **Record format.** A protected message is the ASCII prefix `rpc1:` followed by the base64 of
@@ -269,6 +271,9 @@ Any other value makes the app refuse ordinary requests with a client-local error
 `get_verify_str`, `verify_client` and `test_connection` unprotected. READ (app 3.5.0). The guider
 adds `msg_fmt:"rpc1"` to the successful envelope unless its `can_encrypt` configuration value is
 `0`; the imager contains the member name but its reply construction was not traced. READ / unresolved.
+OBSERVED (firmware 10.03, S50 Pro, 2026-12-01): the imager's successful `verify_client` reply on port
+4700 carried `key_envelope` with the members `cipher`, `data`, `kdf`, `msg_fmt` (`"rpc1"`), `version`
+and `wrap` (`"RSA-OAEP-SHA256"`); the envelope unwrapped and the session worked.
 
 R33. **Device gate.** The device requires protection only when all of the following hold: the
 connection's server port is 4700; the connection is verified; message encryption is enabled; and
@@ -280,12 +285,17 @@ machinery with the port test selecting 4700, so it does not protect its own list
 R34. **Plaintext still accepted on a gated connection.** Only objects whose `method` is one of
 `get_verify_str`, `verify_client`, `pi_set_ap`, `pi_get_ap`, `pi_station_set` and `test_connection`
 are accepted unprotected, alone or in a non-empty batch of such objects. A missing, non-string or
-duplicated `method` is rejected. READ.
+duplicated `method` is rejected. READ. OBSERVED (firmware 10.03, S50 Pro, 2026-12-01): on an armed
+connection, a plaintext `test_connection` got a plaintext code-0 reply, while protected
+`pi_get_time`, `test_connection` and `get_device_state` requests each got an `rpc1:` record reply with
+code 0.
 
 R35. **Failure.** A gated record that fails the decoder (any other plaintext request, bad base64,
 bad tag, replay, size or NUL violation) makes the device close the connection before dispatch.
 It does not send a 570 to 573 reply; those codes remain the Wi-Fi field statuses of R23. READ (64-bit
-imager; every 32-bit branch was not independently reconstructed).
+imager; every 32-bit branch was not independently reconstructed). OBSERVED (firmware 10.03, S50 Pro,
+64-bit build, 2026-12-01): a plaintext `pi_get_time` on an armed connection made the device close
+the connection at once, with no reply; it was a close, not a silent ignore.
 
 R36. **Consequence for clients.** The gate of R33 reads stored device state only. The `msg_fmt` member the
 device advertises is derived from the `can_encrypt` configuration value, is not a negotiation, and
@@ -304,7 +314,12 @@ iterate arrays, and is not part of the ordinary `PiStatus` broadcast. Port 4702 
 auxiliary imager process and has the local table without the relay. The guider's port 4400 serves the
 guider table in plaintext, including `scope_goto`; port 4040 serves only `set_settings` and
 `disconnect`. All of this already holds in 9.75, and 10.03 does not extend R33 to these ports. READ.
-Reachability on a deployed device was not observed.
+OBSERVED (firmware 10.03, S50 Pro, 2026-12-01, listener table read on the device, no connection made
+to these ports): ports 4700 and 4701 listen on all interfaces in the same main imager process; port
+4702 listens on all interfaces in a second, separate imager process started with `-a` (the
+auxiliary imager); ports 4400, 4030 and 4040 listen in the guider process, started with `-H`. All
+three processes run as the unprivileged user `pi`. What 4701 and 4702 serve on a deployed device was
+not exercised.
 
 R37. **Related changes.** In 10.03 a `set_setting` request that contains `can_encrypt` is rejected
 with 210 whatever its value (9.75 accepted `true`). READ (64-bit imager, reviewer-confirmed).
@@ -332,7 +347,10 @@ both imager builds). Consequently, a forwarded line carrying `Event` and passing
 allowlisted-method classifier would qualify for plaintext output even on such an armed
 connection. INFERRED; whether any shipped event producer emits that combination is unresolved. A
 client MUST accept plaintext replies and qualifying plaintext forwarded-event lines interleaved
-with protected records on the same armed connection.
+with protected records on the same armed connection. OBSERVED (firmware 10.03, S50 Pro,
+2026-12-01): over about two minutes on an armed, idle connection (not imaging or guiding), the only
+device-initiated line was a `PiStatus` event, and it arrived as an `rpc1:` record; no plain JSON
+line arrived. Because no guider event occurred, the forwarded-event case above remains untested.
 
 R40. **Batch frames.** A protected record's decrypted plaintext may be a JSON array of request
 objects, handled by the device's existing batch dispatcher exactly as an unprotected array is: a
@@ -447,7 +465,8 @@ the 64-bit imager, "D32" the 32-bit imager, "G64" and "G32" the guiders. Firmwar
   `get_device_state`'s `ap.passwd` member is unverified at the address level; given the other three
   match and all four share the same cipher-context machinery, it is INFERRED rather than READ.
 - Firmware 9.75 client-authentication-envelope scope: obtaining the matching private key and independently unwrapping the envelope are outside this specification. READ (scope exclusion). The matching key is bundled unencrypted in the inspected official iOS apps 3.4.1 and 3.5.0 ([embedded constants](../auth/cloud-auth/embedded-constants.md#device-side-client-authentication-public-key-location-only)). READ. This chapter supplies no acquisition or unwrapping procedure.
-- Firmware 10.03: the guider and 32-bit failure branches of R35, and whether a deployed device exposes ports 4701 and 4702 as compiled. unresolved.
+- Firmware 10.03: the guider and 32-bit failure branches of R35, and what ports 4701 and 4702 serve on a deployed device (both are OBSERVED listening, R36a). unresolved.
+- Firmware 10.03: whether a forwarded guider event that passes R34's classifier is actually sent in plaintext on an armed connection (R39). Needs a device that is imaging and guiding. unresolved.
 - The imager contains an error text suggesting that an old client use a new verify method; no code
   that returns it was found. unresolved.
 - Firmware 9.31 and 9.75, 32-bit imager: the common forwarding check runs in process type 1 for view modes 1–5, or view mode 0 when wide-camera viewing is permitted. Occupancy type 1 checks local and slave mount occupancy and returns error 203 on conflict; type 2 checks local and slave `AviRecord` activity and returns error 524 on conflict. Slave queries use a 10000 ms timeout; a remote conflict requires query success and the literal substring `"result":true`. A failed query alone is not a conflict. Otherwise forwarding occurs only when requested and the master-camera selection flag is clear. Firmware 9.75 D64 additionally supports occupancy type 3, combining the two checks, and includes `MotionMonitor` in the recording check. These additions are absent from the inspected D32 routine and 9.31 D64 routine. READ. Firmware 9.75, both builds: for integer bytes-per-second rate R, image-limiter capacity is `min(65536, max(4096, floor(R/20)))` bytes. Enabled acquire refills tokens from elapsed steady-clock time and R, caps tokens at capacity and grants at most `min(requested,capacity)` when enough tokens are available. The stop flag returns zero; otherwise a disabled limiter returns the request unchanged. A nonzero enabled refund adds tokens up to capacity; D32 then wakes one waiter, while D64 only unlocks. READ. Exact behavior under clock changes and scheduling interleavings remains unresolved. The `get_setting`/`set_setting` keys checked, the peer-to-peer rate logic and the
