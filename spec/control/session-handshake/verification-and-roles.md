@@ -113,33 +113,42 @@ device's `secure_communication` switch ([R33a](#enforcement)) was off, or whethe
 methods are specifically exempt from the gate; either would explain the result, and this sample
 cannot distinguish them.
 
-R32a. OBSERVED (2026-12-01), firmware 10.03, S50 Pro, Kalay tunnel (loopback), through the
-seestar-wormhole 0.8.1 proxy: six further requests answered code 0 on connections that never
-sent `get_verify_str`/`verify_client` — `pi_get_time`, `iscope_get_app_state`,
-[`get_device_state`](../../../docs/control/methods/get_device_state.md) (keyless and
-`{"keys":["storage"]}`), `set_view_plan`, `stop_func` (function `ViewPlan`), and the guider
-method `scope_park` `{"equ_mode": <bool>}` relayed through 4700. The last three are MUTATOR-grade
-(they change a running plan, stop a function, or park and switch mount mode), not getters, so
-R30's "including getters and `test_connection`" phrasing does not describe the actual boundary of
-the exemption. In the same session and on the same unverified connection, `popen`
-`{"cmd":"id"}` got no reply within 8 s and the connection was left open — matching R30's silent
-consumption exactly — until a `verify_client` handshake completed (key envelope returned, rpc1
-session established), after which the identical `popen` request answered code 0 (running as uid
-1000, `pi`; see [popen](../../../docs/control/methods/popen.md)). Because both getters and
-mutators were served unverified in the same window while `popen` specifically was not, this
-sample favours a per-method exemption over R32's "switch was off" alternative: if
-`secure_communication` were simply off, `popen` should have been served like every other method
-tried. OBSERVED. A disassembly pass over the D64 and D32 10.03 imager dispatch tables and the
-`popen` handler/runner found no popen-specific gate: no per-entry permission field in the main
-dispatch table, no separate verification or role check around the table dispatch or inside the
-handler, and `pi_get_time` itself (served unverified in this same sample) calls the same command
-runner `popen` uses. READ. A dispatch-table flag, a fixed exemption list and a per-handler check are
-therefore all ruled out as the explanation in these two builds; what does produce the wire-observed
-difference remains unresolved — it is not explained by anything in the inspected compiled path, so
-an explanation outside it (connection/session state, an intermediary, or timing) would need to
-account for it. The exemption is also distinct from the guest table of [R36](#guest-and-master):
-`set_view_plan`, `stop_func` and `scope_park` are not among its five methods, so whatever serves
-them unverified here is not guest-role handling.
+R32a. OBSERVED (2026-12-01), firmware 10.03, S50 Pro, through the seestar-wormhole 0.8.1 proxy —
+on several separate connections from two different clients, not one continuous session. A
+13:26:37Z unverified connection (hezrou host) got code 0 for `pi_get_time`,
+`iscope_get_app_state`, and [`get_device_state`](../../../docs/control/methods/get_device_state.md)
+(keyless and `{"keys":["storage"]}`). A second, separate, never-verified connection (manifoci
+host, open 13:30:39Z-14:16:58Z) got code 0 for `set_view_plan`, `stop_func` (function
+`ViewPlan`), and the guider method `scope_park` `{"equ_mode": <bool>}` relayed through 4700. All
+six are OBSERVED unverified successes, across two connections and two clients. The last three are
+MUTATOR-grade (they change a running plan, stop a function, or park and switch mount mode), not
+getters, so R30's "including getters and `test_connection`" phrasing does not describe the actual
+boundary of whatever let them through.
+
+A third, separate connection (manifoci host, 14:06:47Z) sent an unverified `popen` `{"cmd":"id"}`
+and got no reply within 8 s before the client gave up. This is **not** confirmed as device-side
+silent consumption: the proxy's own channel journal has no `channel_open` record for that
+connection, so there is no log evidence it ever reached the device; a proxy- or network-side
+failure before the device was not ruled out. A later `popen` request on a fourth, freshly-opened
+and separately-verified connection (`get_verify_str` → `verify_client` → rpc1 session, then
+`popen`) answered code 0 as uid 1000 (`pi`; see [popen](../../../docs/control/methods/popen.md))
+a few seconds afterward — an ordinary verified call on a new connection, not the same connection
+recovering after `verify_client`.
+
+Earlier text here read the no-reply attempt and the later verified success as one connection, and
+concluded this favoured a per-method exemption over R32's "switch was off" alternative. That
+reading does not hold: no sample in hand shows `popen` specifically failing unverified on a
+connection where other methods succeeded unverified, and the one unverified `popen` attempt is not
+confirmed to have reached the device at all. A disassembly pass over the D64 and D32 10.03 imager
+dispatch tables and the `popen` handler/runner (independently reviewed) found no popen-specific
+gate either: no per-entry permission field in the main dispatch table, no separate verification or
+role check around dispatch or inside the handler, and `pi_get_time` itself (served unverified
+above) calls the same command runner `popen` uses. READ. Both lines of evidence now agree: there
+is no good reason to believe `popen` is treated differently from the six methods above when
+unverified. Whether an unverified `popen` would in fact be served, matching those six, remains
+untested: unresolved. The exemption question is also distinct from the guest table of
+[R36](#guest-and-master): `set_view_plan`, `stop_func` and `scope_park` are not among its five
+methods, so whatever serves them unverified here is not guest-role handling.
 
 **Methods tried unverified on port 4700, by observation.** All on the S50 Pro unless noted;
 "tunnel" is the Kalay remote tunnel (device-side loopback, R31); "LAN" is a same-network
@@ -160,7 +169,7 @@ OBSERVED per method.
 | `set_view_plan` | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
 | `stop_func` (`ViewPlan`) | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
 | `scope_park {"equ_mode":...}` (guider, via 4700 relay) | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
-| `popen` | MUTATOR / dangerous | no reply, 8 s, connection left open (2026-12-01); answered only after `verify_client` + rpc1 | not tried | 10.03 | OBSERVED |
+| `popen` | MUTATOR / dangerous | no reply, 8 s, on a connection the proxy log never shows reaching the device (2026-12-01); a later request on a separately-verified connection answered code 0 | not tried | 10.03 | unresolved / OBSERVED |
 | `get_verify_str`, `verify_client`, `pi_set_ap`, `pi_get_ap`, `pi_station_set`, `test_connection` | mixed | accepted unprotected whenever R33's gate is live (R34) | same | 9.75/10.03 | READ |
 | any other untried method | mixed | expected silent consumption (R30) absent a specific exemption | same | 9.31/9.75/10.03 | READ / INFERRED |
 
