@@ -294,7 +294,8 @@ shipped 10.03 packages set `can_encrypt` to 1 (and the 64-bit package sets `secu
 1), and no inspected method changes them. A client that completes verification on port 4700 without
 unwrapping the key envelope can therefore send nothing beyond R34's list on that connection; the next
 request of any other kind closes it. READ (static, imager both builds). Using `rpc1` requires the
-private key of R14; whether a third party can obtain it is not answered here. unresolved.
+private key of R14; the official app holds and uses that same private key, to unwrap its own
+`verify_client` reply (embedded-constants.md: [Device-side client-authentication public key](../auth/cloud-auth/embedded-constants.md#device-side-client-authentication-public-key-location-only)). READ.
 
 R36a. **Other listeners.** Port 4701 accepts single plaintext requests for the full local imager method
 table after verification (including `get_device_state`, `iscope_start_view`, `get_setting` and
@@ -317,17 +318,28 @@ R38. **Session identifier.** The 16-byte session identifier at record offset 0 (
 successful `verify_client` generates. There is no separate identifier value. READ (both imager
 builds, app 3.5.0).
 
-R39. **Direction coverage.** Arming protection on a connection (R33) does not make every
-subsequent device-to-client line protected. The device decides per reply: a reply to a request
-admitted in plaintext (R34, including the `verify_client` reply itself) is sent in plaintext;
-every other reply, and every device-initiated event once the connection is armed, is sent as an
-`rpc1:` record. A client MUST accept plaintext replies interleaved with protected records on the
-same armed connection. READ.
+R39. **Direction coverage.** On a connection subject to R33's protection gate, arming does not
+make every subsequent device-to-client line protected. A reply preserves its request's own
+format: a reply to a request admitted in plaintext (R34, including the `verify_client` reply
+itself) is plaintext; a reply to a protected request uses an `rpc1:` record. Device-initiated
+output (broadcasts, guest-role notifications, ordinary `PiStatus` and `Alert`) uses automatic
+per-recipient selection. When R33's gate applies and the recipient is armed and verified with a
+session, this output takes the protected path unless its JSON passes R34's plaintext-method
+classifier. Ordinary locally generated `PiStatus` and `Alert` broadcasts do not carry an
+allowlisted `method` and take the protected path under those conditions. Raw event text forwarded
+from the guider is not stripped of a `method` member before classification. READ (firmware 10.03,
+both imager builds). Consequently, a forwarded line carrying `Event` and passing the
+allowlisted-method classifier would qualify for plaintext output even on such an armed
+connection. INFERRED; whether any shipped event producer emits that combination is unresolved. A
+client MUST accept plaintext replies and qualifying plaintext forwarded-event lines interleaved
+with protected records on the same armed connection.
 
-R40. **Batch frames.** A protected record's decrypted plaintext may be a JSON array, handled by
-the device's existing batch dispatcher exactly as an unprotected array is (one array in, one
-array out, sent as one protected record). The six-method allowlist of R34 does not apply inside
-such an array; it is a restriction on unprotected input only. READ.
+R40. **Batch frames.** A protected record's decrypted plaintext may be a JSON array of request
+objects, handled by the device's existing batch dispatcher exactly as an unprotected array is: a
+nonempty array's replies are collected into one protected record, sent as one `rpc1:` record, but
+an empty array reaches the same dispatcher and produces no response at all, protected or
+otherwise. The six-method allowlist of R34 does not apply inside such an array; it is a
+restriction on unprotected input only. READ.
 
 R41. **Sequence numbers.** Each session's four counters (field send/receive, message send/receive)
 start at zero. The lowest value a receiver accepts is 1; a receiver otherwise only requires each
@@ -343,21 +355,26 @@ does not establish who produced the ciphertext. READ for the checks; INFERRED fo
 
 R43. **Session lifetime and reconnection.** A session belongs to the TCP connection that completed
 `verify_client`; accept allocates a fresh, unverified connection with no session, and close
-invalidates it. Record encryption and authentication take no input besides the session's own
-material, context and direction: no peer address, port or connection identifier. A client
-reconnecting after a dropped connection MUST repeat `get_verify_str` and `verify_client`; an old
-envelope or session cannot be reattached to the new connection. READ for lifecycle; INFERRED for
-the reconnection requirement.
+invalidates it. Neither key derivation nor record authentication incorporates additional TCP
+peer-address, port or socket-object data. An ordinary connection that
+requires protected communication (R33) and reconnects after a dropped TCP connection MUST repeat
+`get_verify_str` and `verify_client`; an old envelope or session cannot be reattached to the new
+connection. READ for lifecycle; INFERRED for the reconnection requirement.
 
 R44. **Concurrency.** The device does not hold one global session, nor an evidenced fixed cap on
 verified sessions: new-connection admission counts distinct external peer IP addresses (limit 2,
 or 8 in guest mode), not sessions, and rejects a new connection over that count with an `Alert`
 (code 429) before closing it. Two connections from the same peer IP are not both counted against
-that limit and can each hold an independent session; a fresh verification always generates fresh
-random material and invalidates that same connection's previous session. A master/guest role
-(R3's ports, [verification and roles](session-handshake/verification-and-roles.md)) governs which
-methods a connection may use; it is unrelated to session ownership. unresolved: a measured total
-session capacity. READ.
+that limit and can each hold an independent session. A new `verify_client` attempt on the
+verification/session-reset path invalidates that connection's previous session before validating
+the new verification data, whether or not the attempt subsequently succeeds. A successful
+session-creating verification generates fresh random material; a failed re-verification can leave
+the connection with neither its old session nor a new one. The challenge is cleared after session
+creation is attempted and before its result is checked, so a session-creation failure also leaves
+no reusable challenge. A master/guest role (R3's ports,
+[verification and roles](session-handshake/verification-and-roles.md)) governs which methods a
+connection may use; it is unrelated to session ownership. unresolved: a measured total session
+capacity. READ.
 
 ## Guider
 
@@ -429,7 +446,7 @@ the 64-bit imager, "D32" the 32-bit imager, "G64" and "G32" the guiders. Firmwar
   member names `key`/`passwd`/`psk`, same cipher-context strings, same 105 wrong-type split). READ.
   `get_device_state`'s `ap.passwd` member is unverified at the address level; given the other three
   match and all four share the same cipher-context machinery, it is INFERRED rather than READ.
-- Firmware 9.75 client-authentication-envelope scope: obtaining the matching private key and independently unwrapping the envelope are outside this specification. READ (scope exclusion). Whether a third-party client can obtain that key remains unresolved; this chapter supplies no acquisition or unwrapping procedure.
+- Firmware 9.75 client-authentication-envelope scope: obtaining the matching private key and independently unwrapping the envelope are outside this specification. READ (scope exclusion). The matching key is bundled unencrypted in the inspected official iOS apps 3.4.1 and 3.5.0 ([embedded constants](../auth/cloud-auth/embedded-constants.md#device-side-client-authentication-public-key-location-only)). READ. This chapter supplies no acquisition or unwrapping procedure.
 - Firmware 10.03: the guider and 32-bit failure branches of R35, and whether a deployed device exposes ports 4701 and 4702 as compiled. unresolved.
 - The imager contains an error text suggesting that an old client use a new verify method; no code
   that returns it was found. unresolved.
