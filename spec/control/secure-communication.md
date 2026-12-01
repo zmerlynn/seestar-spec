@@ -26,7 +26,7 @@ specification.
 
 ## What is and is not protected
 
-R1. Firmware 9.75 does not encrypt the JSON-RPC stream. Framing, request and reply envelopes,
+R1. Firmware 9.75 does not encrypt the JSON-RPC stream (firmware 10.03 adds a whole-message record layer on port 4700; see [Whole-message encryption](#whole-message-encryption-rpc1-firmware-1003)). Framing, request and reply envelopes,
 events and every method other than the four Wi-Fi methods in [Encrypted Wi-Fi strings](#encrypted-wi-fi-strings) stay plaintext, exactly as
 in [the session chapter](session-handshake.md). There is no secure record layer and no
 whole-stream decrypt failure state. READ.
@@ -235,6 +235,147 @@ reply: by `pi_get_ap` (570 for a missing or inactive session), by `pi_station_se
 105 remains the separate wrong-type branch of `pi_set_ap`. A text-validation failure of the supplied
 SSID or key (`pi_set_ap`) gives 102, READ in one inspection and not re-confirmed.
 
+## Whole-message encryption (`rpc1`, firmware 10.03)
+
+Firmware 10.03 (iOS app 3.5.0) adds a second protected form: a whole JSON message carried as one
+`rpc1:` record. Basis: static analysis of the 10.03 imager (64-bit and 32-bit) and guider, and of
+iOS app 3.5.0, compared with firmware 9.75 and app 3.4.1; independently reviewed. No device
+running 10.03 was used, so nothing here is OBSERVED. The 9.75 field encryption above is unchanged
+in format. No key, session value or secret is part of this specification.
+
+R29. **Record format.** A protected message is the ASCII prefix `rpc1:` followed by the base64 of
+the same binary envelope as R17 (session identifier, big-endian sequence, nonce prefix, sequence
+again, AES-128-GCM ciphertext, 16-byte tag), terminated by the ordinary line delimiter. The
+plaintext is the complete JSON message, with its own trailing CR/LF removed first. READ (10.03
+imager both builds, app 3.5.0).
+
+R30. **Keys and authenticated data.** The record uses the key envelope of R13 to R16, with the cipher
+context `json` in place of `wifi`: the HKDF info strings are `seestar-rpc-v1/json/c2s` and
+`seestar-rpc-v1/json/s2c`, so the keys differ from the Wi-Fi field keys. The associated data is built as in R18 (the same 16-byte
+prefix, direction byte, 36 header bytes), followed by four context strings: `json` and three empty
+strings. The nonce and the replay rule of R21 are the same. Field records and message records keep
+separate sequence counters and separate receive watermarks on the device. READ.
+
+R31. **Limits.** Plaintext is at most 2,097,152 bytes. A received record must decode to between 52 and
+2,097,204 bytes, be canonical base64, and its decrypted text must not contain a NUL. The 32-bit
+imager also enforces the plaintext limit on output; the 64-bit imager's output path has no explicit
+test of it. READ.
+
+R32. **Negotiation.** The app takes the mode from `result.key_envelope.msg_fmt` of the successful
+`verify_client` reply (not from `result.msg_fmt`). Values: `none` (plain JSON), `enc1` (the R17 Wi-Fi
+fields only), `rpc1` (whole messages). When the member is absent the app starts without encryption
+and lets the legacy `can_encrypt` capability from `get_device_state` choose Wi-Fi field encryption.
+Any other value makes the app refuse ordinary requests with a client-local error. The app sends
+`get_verify_str`, `verify_client` and `test_connection` unprotected. READ (app 3.5.0). The guider
+adds `msg_fmt:"rpc1"` to the successful envelope unless its `can_encrypt` configuration value is
+`0`; the imager contains the member name but its reply construction was not traced. READ / unresolved.
+
+R33. **Device gate.** The device requires protection only when all of the following hold: the
+connection's server port is 4700; the connection is verified; message encryption is enabled; and
+the device is not in factory mode. The 64-bit imager additionally requires the `secure_communication`
+switch (R4) to be enabled; the 32-bit imager has no such test. Ports 4701 and 4702, and the guider
+ports 4400 and 4040, do not match this gate. READ (imager, both builds). The guider has the same
+machinery with the port test selecting 4700, so it does not protect its own listeners. READ.
+
+R34. **Plaintext still accepted on a gated connection.** Only objects whose `method` is one of
+`get_verify_str`, `verify_client`, `pi_set_ap`, `pi_get_ap`, `pi_station_set` and `test_connection`
+are accepted unprotected, alone or in a non-empty batch of such objects. A missing, non-string or
+duplicated `method` is rejected. READ.
+
+R35. **Failure.** A gated record that fails the decoder (any other plaintext request, bad base64,
+bad tag, replay, size or NUL violation) makes the device close the connection before dispatch.
+It does not send a 570 to 573 reply; those codes remain the Wi-Fi field statuses of R23. READ (64-bit
+imager; every 32-bit branch was not independently reconstructed).
+
+R36. **Consequence for clients.** The gate of R33 reads stored device state only. The `msg_fmt` member the
+device advertises is derived from the `can_encrypt` configuration value, is not a negotiation, and
+does not lower the gate; a client's choice of mode, flag or parameter cannot lower it either. Both
+shipped 10.03 packages set `can_encrypt` to 1 (and the 64-bit package sets `secure_communication` to
+1), and no inspected method changes them. A client that completes verification on port 4700 without
+unwrapping the key envelope can therefore send nothing beyond R34's list on that connection; the next
+request of any other kind closes it. READ (static, imager both builds). Using `rpc1` requires the
+private key of R14; the official app holds and uses that same private key, to unwrap its own
+`verify_client` reply (embedded-constants.md: [Device-side client-authentication public key](../auth/cloud-auth/embedded-constants.md#device-side-client-authentication-public-key-location-only)). READ.
+
+R36a. **Other listeners.** Port 4701 accepts single plaintext requests for the full local imager method
+table after verification (including `get_device_state`, `iscope_start_view`, `get_setting` and
+`set_setting`). It has no relay of unknown methods to the guider (`scope_goto` gets 103), does not
+iterate arrays, and is not part of the ordinary `PiStatus` broadcast. Port 4702 exists only in the
+auxiliary imager process and has the local table without the relay. The guider's port 4400 serves the
+guider table in plaintext, including `scope_goto`; port 4040 serves only `set_settings` and
+`disconnect`. All of this already holds in 9.75, and 10.03 does not extend R33 to these ports. READ.
+Reachability on a deployed device was not observed.
+
+R37. **Related changes.** In 10.03 a `set_setting` request that contains `can_encrypt` is rejected
+with 210 whatever its value (9.75 accepted `true`). READ (64-bit imager, reviewer-confirmed).
+The app also accepts an incoming JSON array of objects and treats a message carrying `jsonrpc` or `id` as a reply; this is
+client behaviour and says nothing about device batch support. READ (app 3.5.0).
+
+### `rpc1` session mechanics
+
+R38. **Session identifier.** The 16-byte session identifier at record offset 0 (R29) is the same
+16 bytes as the HKDF salt (R16): both are the first 16 bytes of the single 48-byte material a
+successful `verify_client` generates. There is no separate identifier value. READ (both imager
+builds, app 3.5.0).
+
+R39. **Direction coverage.** On a connection subject to R33's protection gate, arming does not
+make every subsequent device-to-client line protected. A reply preserves its request's own
+format: a reply to a request admitted in plaintext (R34, including the `verify_client` reply
+itself) is plaintext; a reply to a protected request uses an `rpc1:` record. Device-initiated
+output (broadcasts, guest-role notifications, ordinary `PiStatus` and `Alert`) uses automatic
+per-recipient selection. When R33's gate applies and the recipient is armed and verified with a
+session, this output takes the protected path unless its JSON passes R34's plaintext-method
+classifier. Ordinary locally generated `PiStatus` and `Alert` broadcasts do not carry an
+allowlisted `method` and take the protected path under those conditions. Raw event text forwarded
+from the guider is not stripped of a `method` member before classification. READ (firmware 10.03,
+both imager builds). Consequently, a forwarded line carrying `Event` and passing the
+allowlisted-method classifier would qualify for plaintext output even on such an armed
+connection. INFERRED; whether any shipped event producer emits that combination is unresolved. A
+client MUST accept plaintext replies and qualifying plaintext forwarded-event lines interleaved
+with protected records on the same armed connection.
+
+R40. **Batch frames.** A protected record's decrypted plaintext may be a JSON array of request
+objects, handled by the device's existing batch dispatcher exactly as an unprotected array is: a
+nonempty array's replies are collected into one protected record, sent as one `rpc1:` record, but
+an empty array reaches the same dispatcher and produces no response at all, protected or
+otherwise. The six-method allowlist of R34 does not apply inside such an array; it is a
+restriction on unprotected input only. READ.
+
+R41. **Sequence numbers.** Each session's four counters (field send/receive, message send/receive)
+start at zero. The lowest value a receiver accepts is 1; a receiver otherwise only requires each
+accepted sequence to be strictly greater than the last one accepted for that counter, not
+consecutive, so a client MAY skip values. The app sends sequence 1 first. READ.
+
+R42. **Authentication is one-directional.** The handshake authenticates the client to the device
+(R9 to R16); it does not authenticate the device to the client. The app validates the envelope's
+`version`, `wrap`, `kdf` and `cipher` members against fixed constants and requires the OAEP
+decryption (labelled with its own signed challenge, R15) to succeed and yield exactly 48 bytes,
+but none of that is a device identity proof: RSA-OAEP encryption under the embedded public key
+does not establish who produced the ciphertext. READ for the checks; INFERRED for the conclusion.
+
+R43. **Session lifetime and reconnection.** A session belongs to the TCP connection that completed
+`verify_client`; accept allocates a fresh, unverified connection with no session, and close
+invalidates it. Neither key derivation nor record authentication incorporates additional TCP
+peer-address, port or socket-object data. An ordinary connection that
+requires protected communication (R33) and reconnects after a dropped TCP connection MUST repeat
+`get_verify_str` and `verify_client`; an old envelope or session cannot be reattached to the new
+connection. READ for lifecycle; INFERRED for the reconnection requirement.
+
+R44. **Concurrency.** The device does not hold one global session, nor an evidenced fixed cap on
+verified sessions: new-connection admission counts distinct external peer IP addresses (limit 2,
+or 8 in guest mode), not sessions, and rejects a new connection over that count with an `Alert`
+(code 429) before closing it. Two connections from the same peer IP are not both counted against
+that limit and can each hold an independent session. A new `verify_client` attempt on the
+verification/session-reset path invalidates that connection's previous session before validating
+the new verification data, whether or not the attempt subsequently succeeds. A successful
+session-creating verification generates fresh random material; a failed re-verification can leave
+the connection with neither its old session nor a new one. The challenge is cleared after session
+creation is attempted and before its result is checked, so a session-creation failure also leaves
+no reusable challenge. A master/guest role (R3's ports,
+[verification and roles](session-handshake/verification-and-roles.md)) governs which methods a
+connection may use; it is unrelated to session ownership. unresolved: a measured total session
+capacity. READ.
+
 ## Guider
 
 R25. On the 64-bit guider the switch, the predicate and the challenge and session lifecycle
@@ -305,7 +446,8 @@ the 64-bit imager, "D32" the 32-bit imager, "G64" and "G32" the guiders. Firmwar
   member names `key`/`passwd`/`psk`, same cipher-context strings, same 105 wrong-type split). READ.
   `get_device_state`'s `ap.passwd` member is unverified at the address level; given the other three
   match and all four share the same cipher-context machinery, it is INFERRED rather than READ.
-- Firmware 9.75 client-authentication-envelope scope: obtaining the matching private key and independently unwrapping the envelope are outside this specification. READ (scope exclusion). Whether a third-party client can obtain that key remains unresolved; this chapter supplies no acquisition or unwrapping procedure.
+- Firmware 9.75 client-authentication-envelope scope: obtaining the matching private key and independently unwrapping the envelope are outside this specification. READ (scope exclusion). The matching key is bundled unencrypted in the inspected official iOS apps 3.4.1 and 3.5.0 ([embedded constants](../auth/cloud-auth/embedded-constants.md#device-side-client-authentication-public-key-location-only)). READ. This chapter supplies no acquisition or unwrapping procedure.
+- Firmware 10.03: the guider and 32-bit failure branches of R35, and whether a deployed device exposes ports 4701 and 4702 as compiled. unresolved.
 - The imager contains an error text suggesting that an old client use a new verify method; no code
   that returns it was found. unresolved.
 - Firmware 9.31 and 9.75, 32-bit imager: the common forwarding check runs in process type 1 for view modes 1–5, or view mode 0 when wide-camera viewing is permitted. Occupancy type 1 checks local and slave mount occupancy and returns error 203 on conflict; type 2 checks local and slave `AviRecord` activity and returns error 524 on conflict. Slave queries use a 10000 ms timeout; a remote conflict requires query success and the literal substring `"result":true`. A failed query alone is not a conflict. Otherwise forwarding occurs only when requested and the master-camera selection flag is clear. Firmware 9.75 D64 additionally supports occupancy type 3, combining the two checks, and includes `MotionMonitor` in the recording check. These additions are absent from the inspected D32 routine and 9.31 D64 routine. READ. Firmware 9.75, both builds: for integer bytes-per-second rate R, image-limiter capacity is `min(65536, max(4096, floor(R/20)))` bytes. Enabled acquire refills tokens from elapsed steady-clock time and R, caps tokens at capacity and grants at most `min(requested,capacity)` when enough tokens are available. The stop flag returns zero; otherwise a disabled limiter returns the request unchanged. A nonzero enabled refund adds tokens up to capacity; D32 then wakes one waiter, while D64 only unlocks. READ. Exact behavior under clock changes and scheduling interleavings remains unresolved. The `get_setting`/`set_setting` keys checked, the peer-to-peer rate logic and the

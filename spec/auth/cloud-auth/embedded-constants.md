@@ -145,9 +145,12 @@ INFERRED from the callees and strings. The shell strings are still present in 9.
 new in 9.75. Two further embedded values exist in 9.75 and are not reproduced here: a default SDK
 licence string (role: the default licence, [sdk-licence.md R46a](sdk-licence.md#device-side-sdk-start))
 and a fixed vendor IoT-platform instance identifier inside an endpoint host name (role: the
-device's MQTT cloud link, [device-cloud-link.md](device-cloud-link.md)). The matching private key is not in the firmware and is held by the official app; it is
-never reproduced. This chapter records only the key's existence, size and role. Its value and
-fingerprint are not reproduced here. Placement note for the maintainers: this key belongs to the
+device's MQTT cloud link, [device-cloud-link.md](device-cloud-link.md)). The matching private key is not in the firmware. It is present, unencrypted, as a bundled
+resource file in the official iOS app (identical in versions 3.4.1 and 3.5.0); the app uses it
+itself to unwrap its own `verify_client` reply ([secure communication R9-R16](../../control/secure-communication.md)). This was confirmed by deriving
+the public key from that app resource and comparing it, byte for byte, against this firmware key.
+READ. This chapter still does not reproduce the key's value or fingerprint, or the app resource's
+path or contents. Placement note for the maintainers: this key belongs to the
 control-channel authentication chapters rather than to the Kalay SDK constants above, and is
 listed here only so the three device-side keys are not confused.
 
