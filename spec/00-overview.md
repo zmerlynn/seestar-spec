@@ -41,8 +41,9 @@ version-tagged extensions. Examples use documentation addresses (192.0.2.x, 198.
 - The JSON control protocol on TCP 4700: framing, envelopes, verification, errors, events and
   the method set.
 - The guider, image/file sockets, video, the serial bridge and the updater, including
-  [package processing and manifests](updater/ota-package-handling.md) and
-  [package contents](updater/firmware-975-package.md).
+  [package processing and manifests](updater/ota-package-handling.md),
+  [package contents](updater/firmware-975-package.md), [device storage and update paths](updater/storage-and-update-paths.md)
+  and the [Alpaca self-update](updater/alpaca-self-update.md).
 - The documented [BLE activation exchange and transport boundary](transport/ble.md).
 
 Not covered: the app's user interface, astronomy algorithms inside the device, and other ZWO products.
@@ -169,7 +170,7 @@ Details: [session handshake](control/session-handshake.md), [errors](control/err
 | [control/](control/index.md) | The 4700 protocol: [session handshake](control/session-handshake.md), [errors](control/errors.md), [events](control/events-overview.md), and one chapter per feature area (viewing, stacking, plans, [mosaic](control/mosaic.md), mount, focus, network, time and location, settings, calibration, polar alignment, object lists, special modes, [function states](control/function-states.md), [secure communication](control/secure-communication.md)). |
 | [guider/](guider/index.md) | Guider server on 4400, guide images on 4500, the serial bridge on 4030. |
 | [media/](media/index.md) | Image sockets 4800/4804, file and album socket 4801, RTSP and HTTP video, SMB file sharing. |
-| [updater/](updater/index.md) | [Updater control on 4350 and firmware upload on 4361](updater/index.md) (its [open questions](updater/index.md#open-questions)), the [firmware 9.75 changes](updater/firmware-975-changes.md) and the [firmware 9.75 package contents](updater/firmware-975-package.md). |
+| [updater/](updater/index.md) | [Updater control on 4350 and firmware upload on 4361](updater/index.md) (its [open questions](updater/index.md#open-questions)), the [firmware 9.75 changes](updater/firmware-975-changes.md), the [firmware 9.75 package contents](updater/firmware-975-package.md), [device storage and update paths](updater/storage-and-update-paths.md) and the [Alpaca self-update](updater/alpaca-self-update.md). |
 | [catalog/](../catalog/) | Machine-readable YAML for every service, method, event and schema, with a label on every field. |
 | [docs/](../docs/index.md) | Cards generated from the catalog, indexed by service: `docs/<service>/methods/<name>.md` and `docs/<service>/events/<Name>.md`. |
 
@@ -302,5 +303,7 @@ section is listed here.
 - [RDT reliable data channel](transport/rdt.md#open-questions)
 - [Updater process](updater/index.md#open-questions)
 - [Firmware package contents: 9.31 to 9.75](updater/firmware-975-package.md#open-questions)
+- [Device storage and update paths](updater/storage-and-update-paths.md#open-questions)
+- [Alpaca self-update](updater/alpaca-self-update.md#open-questions)
 - [Secure communication](control/secure-communication.md#open-questions)
 
