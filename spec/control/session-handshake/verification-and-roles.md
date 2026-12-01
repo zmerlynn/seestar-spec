@@ -145,8 +145,13 @@ gate either: no per-entry permission field in the main dispatch table, no separa
 role check around dispatch or inside the handler, and `pi_get_time` itself (served unverified
 above) calls the same command runner `popen` uses. READ. Both lines of evidence now agree: there
 is no good reason to believe `popen` is treated differently from the six methods above when
-unverified. Whether an unverified `popen` would in fact be served, matching those six, remains
-untested: unresolved. The exemption question is also distinct from the guest table of
+unverified. OBSERVED (2026-12-01): a clean retest closes the question. A fresh connection, with no
+`get_verify_str` or `verify_client` sent at all, issued `popen {"cmd":"id"}` twice, about 0.5 s
+apart; both came back code 0, plaintext, uid 1000 (`pi`). This time the proxy's channel journal
+recorded a real `channel_open`/`channel_close` for that connection (open ~1.3 s, 116 bytes up, 570
+bytes down), confirming the request genuinely reached the device over the tunnel. `popen` is
+served unverified over the tunnel, just like the six methods above, consistent with R31. The
+exemption question is also distinct from the guest table of
 [R36](#guest-and-master): `set_view_plan`, `stop_func` and `scope_park` are not among its five
 methods, so whatever serves them unverified here is not guest-role handling.
 
@@ -169,7 +174,7 @@ OBSERVED per method.
 | `set_view_plan` | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
 | `stop_func` (`ViewPlan`) | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
 | `scope_park {"equ_mode":...}` (guider, via 4700 relay) | MUTATOR | code 0 (2026-12-01) | not tried | 10.03 | OBSERVED |
-| `popen` | MUTATOR / dangerous | no reply, 8 s, on a connection the proxy log never shows reaching the device (2026-12-01); a later request on a separately-verified connection answered code 0 | not tried | 10.03 | unresolved / OBSERVED |
+| `popen` | MUTATOR / dangerous | no reply, 8 s, on a connection that never reached the device (proxy-side failure, 2026-12-01); later verified-connection call and a later unverified-retest call (channel_open confirmed) both answered code 0 | not tried | 10.03 | OBSERVED |
 | `get_verify_str`, `verify_client`, `pi_set_ap`, `pi_get_ap`, `pi_station_set`, `test_connection` | mixed | accepted unprotected whenever R33's gate is live (R34) | same | 9.75/10.03 | READ |
 | any other untried method | mixed | expected silent consumption (R30) absent a specific exemption | same | 9.31/9.75/10.03 | READ / INFERRED |
 
