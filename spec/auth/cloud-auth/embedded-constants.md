@@ -176,7 +176,9 @@ resource). Published, with this same key material, as
 [`internal/proxy/rpc1/app_key.pem`](https://github.com/zmerlynn/seestar-wormhole/blob/bde07c8c/internal/proxy/rpc1/app_key.pem)
 in the `seestar-wormhole` proxy project. Placement note for the maintainers: this key belongs to the
 control-channel authentication chapters rather than to the Kalay SDK constants above, and is
-listed here only so the three device-side keys are not confused.
+listed here only so the three device-side keys are not confused. Its public half reappears below as
+the [update-package signing public key](#update-package-signing-public-key-device): same key,
+different role, so the private half published here also matches that key.
 
 ## Update-package signing public key (device)
 
@@ -189,7 +191,16 @@ updater writes the key out to a temporary `my_public.pem` file and checks a deta
 (`openssl dgst -sha1 -verify`); a failing check gives the `verify_fail` / `verify_fail: sign`
 outcomes already listed in updater R7a. It is identical, byte for byte, in both the 32-bit and
 64-bit updater binaries and in both firmware 9.31 and 9.75 (READ, all four binaries). It is a
-different key from the licence-verification, master-query and activation-request keys.
+different key from the licence-verification, master-query and activation-request keys. Its
+fingerprint matches the [device-side client-authentication public
+key](#device-side-client-authentication-public-key-location-only) above: this is the same RSA key,
+reused for client-session authentication in the imager and for update-package/OTA-module signature
+verification in the updater. READ (byte-identical DER SPKI in both roles, all four firmware
+variants). Its matching private half is therefore the one published above, not a separate,
+unpublished one: possession of that private key is sufficient to produce a signature this check
+accepts, in addition to its documented session-wrap role. INFERRED (follows from the key match and
+the signature-verification call sites above; no package, manifest or installation acceptance was
+tested).
 
 ```text
 -----BEGIN PUBLIC KEY-----
