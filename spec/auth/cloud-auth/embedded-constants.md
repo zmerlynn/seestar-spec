@@ -146,11 +146,35 @@ new in 9.75. Two further embedded values exist in 9.75 and are not reproduced he
 licence string (role: the default licence, [sdk-licence.md R46a](sdk-licence.md#device-side-sdk-start))
 and a fixed vendor IoT-platform instance identifier inside an endpoint host name (role: the
 device's MQTT cloud link, [device-cloud-link.md](device-cloud-link.md)). The matching private key is not in the firmware. It is present, unencrypted, as a bundled
-resource file in the official iOS app (identical in versions 3.4.1 and 3.5.0); the app uses it
-itself to unwrap its own `verify_client` reply ([secure communication R9-R16](../../control/secure-communication.md)). This was confirmed by deriving
-the public key from that app resource and comparing it, byte for byte, against this firmware key.
-READ. This chapter still does not reproduce the key's value or fingerprint, or the app resource's
-path or contents. Placement note for the maintainers: this key belongs to the
+resource file named `my_private.pem` in the official iOS app (identical in versions 3.4.1 and
+3.5.0); the app uses it itself to unwrap its own `verify_client` reply ([secure communication
+R9-R16](../../control/secure-communication.md)). This was confirmed by deriving the public key
+from that app resource and comparing it, byte for byte, against this firmware key. READ.
+
+```text
+-----BEGIN PRIVATE KEY-----
+MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAO0S7LqhYnfQP2vn
+s7sZE8s4fV/QJTv1uasQ/0vxgubBdCB9E9N56B+aZSxUf3M8kU7F0Y+pmCNv9T9z
+BzC7fu44SJYMgA2IgJOrGe6axLyTrxmYUXpsgC6HK6lfHCULFKOLrHX0WS+IKgm+
+14vHnA7+3Ic3LIzK/OryGktpgvXhAgMBAAECgYEAwwzu+B4PhcQwafcYSLc5Mdoo
+TMxT1iE1wSka4sCxkmlXweMmjLef42CEHRToR0dtxgG7iRdftMhIXwukvtOEeaUE
+qCyjzLfvSYqd1xTE6LCVCwp1vKLZUIc7BeY7Ae7kVkrmKknQtlCGmO8MxZ8tFPgS
+YVoUEzGBq1HztIDPTgECQQD95yTxHoBaEei9N/lkw5e3voiTomvlj8OA4n/BY0U1
+8s7LHCfxklHW1BLBcLuJZc+ChWnRbqD7PlyIcPud2ckFAkEA7wgybiAaCiPpZqGI
+MI3Xk8jIK7nPXCSW7eweq9jkfs6MqmYer2RDeqf2IJ87mZWQSY+p31XJcvgAHT7u
+T9IgLQJAX/2oWMRoUCUfMZJc5jyQOnZ9Wht44VRF3I9FL47hVrESf3WIoGrqJ+cL
+pDiDnkFwf28C/5vsnrAH+cmFRztUJQJAIgSpoLCi5BSOUBPnHPni11541nhAQZ3X
+eQ7kopJgmodsz4dvEIkVbWxgA+6FfesiOMXgaC9+VwVihscBBY0jFQJAGU+fIYC7
+ehg/GNbyD+UNL8xKqx9Pe69Q58B3kRnfDBce5KReMO5nNr8o3Pa/yWNu7ZjKWs3N
+wzGGrKR8OsYqzw==
+-----END PRIVATE KEY-----
+```
+
+Fingerprint of the derived public key's DER bytes:
+`22e96ba2ac12ae0c53a54cb3a92e246e377fcd9602641703d5d1ec535ad43877`. READ (computed from this
+resource). Published, with this same key material, as
+[`internal/proxy/rpc1/app_key.pem`](https://github.com/zmerlynn/seestar-wormhole/blob/bde07c8c/internal/proxy/rpc1/app_key.pem)
+in the `seestar-wormhole` proxy project. Placement note for the maintainers: this key belongs to the
 control-channel authentication chapters rather than to the Kalay SDK constants above, and is
 listed here only so the three device-side keys are not confused.
 
@@ -165,8 +189,7 @@ updater writes the key out to a temporary `my_public.pem` file and checks a deta
 (`openssl dgst -sha1 -verify`); a failing check gives the `verify_fail` / `verify_fail: sign`
 outcomes already listed in updater R7a. It is identical, byte for byte, in both the 32-bit and
 64-bit updater binaries and in both firmware 9.31 and 9.75 (READ, all four binaries). It is a
-different key from the licence-verification, master-query, activation-request and device-side
-client-authentication keys.
+different key from the licence-verification, master-query and activation-request keys.
 
 ```text
 -----BEGIN PUBLIC KEY-----
@@ -179,7 +202,7 @@ NyyMyvzq8hpLaYL14QIDAQAB
 
 Fingerprint of the DER bytes:
 `22e96ba2ac12ae0c53a54cb3a92e246e377fcd9602641703d5d1ec535ad43877`. READ (computed from the
-embedded key). The matching private key is held by the vendor and is never reproduced.
+embedded key).
 
 ## ZWO vendor HTTP API hosts (app)
 
