@@ -115,17 +115,17 @@ cannot distinguish them.
 
 R32a. OBSERVED (2026-12-01), firmware 10.03, S50 Pro, through the seestar-wormhole 0.8.1 proxy —
 on several separate connections from two different clients, not one continuous session. A
-13:26:37Z unverified connection (hezrou host) got code 0 for `pi_get_time`,
+13:26:37Z unverified connection (one proxy instance) got code 0 for `pi_get_time`,
 `iscope_get_app_state`, and [`get_device_state`](../../../docs/control/methods/get_device_state.md)
-(keyless and `{"keys":["storage"]}`). A second, separate, never-verified connection (manifoci
-host, open 13:30:39Z-14:16:58Z) got code 0 for `set_view_plan`, `stop_func` (function
+(keyless and `{"keys":["storage"]}`). A second, separate, never-verified connection (a different
+proxy instance, open 13:30:39Z-14:16:58Z) got code 0 for `set_view_plan`, `stop_func` (function
 `ViewPlan`), and the guider method `scope_park` `{"equ_mode": <bool>}` relayed through 4700. All
 six are OBSERVED unverified successes, across two connections and two clients. The last three are
 MUTATOR-grade (they change a running plan, stop a function, or park and switch mount mode), not
 getters, so R30's "including getters and `test_connection`" phrasing does not describe the actual
 boundary of whatever let them through.
 
-A third, separate connection (manifoci host, 14:06:47Z) sent an unverified `popen` `{"cmd":"id"}`
+A third, separate connection (the second proxy instance, 14:06:47Z) sent an unverified `popen` `{"cmd":"id"}`
 and got no reply within 8 s before the client gave up. This is **not** confirmed as device-side
 silent consumption: the proxy's own channel journal has no `channel_open` record for that
 connection, so there is no log evidence it ever reached the device; a proxy- or network-side

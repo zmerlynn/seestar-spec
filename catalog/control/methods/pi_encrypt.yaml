@@ -1,7 +1,8 @@
 kind: method
 name: pi_encrypt
 summary: Install or verify an activation licence (legacy password/licence pair or the plus digest form).
-description: Params are a required object or a one-element array holding it. If the legacy pair passwd
+description: >-
+  Params are a required object or a one-element array holding it. If the legacy pair passwd
   and license are both nonempty, the legacy path writes the serial, password and licence files and then
   runs hardware verification. Otherwise a nonempty digest is required and the plus form is parsed and
   verified. On success the power LED activated state is set. Result is integer 0. Not a read-only check;
@@ -9,20 +10,24 @@ description: Params are a required object or a one-element array holding it. If 
   Verification, read and write helper errors propagate their own code. Plus-form values are issued by the
   vendor's activation web service (POST /v1/activation with RSA-encrypted sn/cpuId, model, subModel and
   location); the app copies the returned sn, cpuId, authCode (as auth_code), digest and sign into a one-element
-  array with id 14 over the BLE route (READ, app 3.3.2). The device checks that sn or cpuId matches the hardware identity (222), that
-  the RSA public-key recovery of the Base64 sign equals auth_code (222), and that digest (Base64 of an
-  HMAC-SHA256, keyed with a fixed key embedded in the firmware, over the concatenation of the licence sn,
-  cpuId when non-empty and auth_code) matches (222); a shell failure in
-  these checks gives 214. The app never sends the legacy pair; its issuer (INFERRED a vendor or factory
-  tool) and byte formats are unresolved.
+  array with id 14 over the BLE route (READ, app 3.3.2). The device checks each supplied identity field
+  independently: sn (its first 8 bytes only) and/or cpuId (in full), whichever the request included, and
+  rejects a mismatch in either even if the other matches (222). It also checks that the RSA public-key
+  recovery of the Base64 sign equals auth_code (222), and that digest (Base64 of an HMAC-SHA256, keyed with
+  a fixed key embedded in the firmware, over the concatenation of the licence sn, cpuId when non-empty and
+  auth_code, interpolated unescaped into a shell command with an unchecked length limit) matches (222). A
+  shell step that fails to run, or whose captured output contains the substring 'error', gives 214; a plain
+  nonzero child exit status alone does not. The app never sends the legacy pair; its issuer (INFERRED a
+  vendor or factory tool) and byte formats are unresolved.
 grade: MUTATOR / probable (64-bit build; 32-bit build probable)
 side_effect_tier: C
 confidence: READ
 basis: static analysis of firmware 9.31, handler @0xce370, manualEncrypt @0x3209e0, verifyPlus @0x31d980
   (64-bit build); app 3.3.2 BleUtilsV2.requestActive and connectBle, SeestarActivationBody, SignResBean, NetUtils.getEncryptSn,
   ZApiServiceSeeStar.activateDevice; the Plus-form digest input (licence sn, cpuId when present and auth_code
-  concatenated, under a fixed embedded HMAC key) read from the 32-bit build verifyPlus @0x2794c4 (firmware
-  9.16), whose openssl-based digest shell step is byte-identical in the 9.75 build
+  concatenated, under a fixed embedded HMAC key) read directly from both the firmware 9.31 32-bit build
+  (verifyPlus @0x27949c) and the 64-bit build (verifyPlus @0x31d980, cited above); the construction and the
+  openssl-based digest shell step are byte-identical in the 9.75 build
 side_effects: Writes licence/activation data files and changes the power LED activation state on success.
   No handler timeout.
 request:
@@ -72,7 +77,7 @@ errors:
     or digest compare mismatch
   label: fail to verify SN
 - code: 214
-  trigger: 'Plus form: a shell step of the signature or digest check fails'
+  trigger: 'Plus form: a shell step of the signature or digest check fails to run, or its captured output contains "error"'
   label: fail to run command
 - code: 200
   trigger: 'Dispatcher: request has no id'
