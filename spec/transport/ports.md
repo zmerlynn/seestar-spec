@@ -44,6 +44,8 @@ wide/auxiliary camera, a second process (process type 2). READ.
 | 139 | TCP | accepts connections; service not characterized (NetBIOS session service INFERRED, [smb.md R10](../media/smb.md#reachability)) | No app use; not in the remote map | none | OBSERVED 2026-10-16 |
 | 445 | TCP | Samba daemon | SMB share of the image store ([smb.md](../media/smb.md)). No app use; not in the remote map | none | READ (start), OBSERVED 2026-10-16 |
 | 32761 | UDP | Kalay SDK inside the imager | Kalay LAN search, opcodes 0601 to 0604 | none ([lan-discovery/kalay-search.md: Kalay LAN search: opcodes 0601 to 0604](lan-discovery/kalay-search.md#kalay-lan-search-opcodes-0601-to-0604)) | READ |
+| 32323 | TCP | Alpaca server (optional, off by default), firmware 10.03 | ASCOM Alpaca HTTP web pages and REST API; no login by default; hosts the Alpaca self-update ([alpaca-self-update.md](../updater/alpaca-self-update.md)) | none | READ |
+| 32324 | TCP | Alpaca server, only when its HTTPS option is on | The same over HTTPS with a self-signed certificate; HTTP stays on | none | READ |
 
 R1. A client SHOULD reach the guider through 4700 (relay) rather than connecting to 4400. The
 app does not dial 4400, 4500, 4030, 4040, 4701 or 4702. READ (app inventory). Every listener
